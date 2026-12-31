@@ -37,7 +37,7 @@ spec = importlib.util.spec_from_file_location(
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
-assert callable(module.register)
+assert hasattr(module, 'plugin') and not hasattr(module, 'register')
 """
     result = subprocess.run(
         [sys.executable, "-I", "-c", code],
@@ -716,16 +716,21 @@ def test_plugin_registers_status_configure_and_slash_command() -> None:
         def register_skill(self, name, path):
             self.skills.append((name, Path(path)))
 
-    ctx = Context()
-    plugin.register(ctx)
+    from hermes_sdk.commands import SlashCommand
+    from hermes_sdk.testing import FakeServices, TestHost
 
-    assert {item["name"] for item in ctx.tools} == {
+    assert not hasattr(plugin, "register")
+    with TestHost(plugin.plugin, services=FakeServices()):
+        pass
+    assert {item.name for item in plugin.plugin.tools} == {
         "turbofit_status",
         "turbofit_configure",
     }
-    assert all(item["toolset"] == "turbofit" for item in ctx.tools)
-    assert [item[0] for item in ctx.commands] == ["turbofit"]
-    assert ctx.skills == [("turbofit", ROOT / "SKILL.md")]
+    assert all(item.toolset == "turbofit" for item in plugin.plugin.tools)
+    commands = [item.name for item in plugin.plugin.extensions if isinstance(item, SlashCommand)]
+    assert commands == ["turbofit"]
+    skills = [(item.name, ROOT / item.path) for item in plugin.plugin.extensions if hasattr(item, "path")]
+    assert skills == [("turbofit", ROOT / "SKILL.md")]
 
 
 def test_slash_commands_are_enabled_in_sirvir_and_default_homes(tmp_path: Path) -> None:
