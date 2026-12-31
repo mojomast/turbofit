@@ -428,3 +428,8 @@ async def get_serve() -> dict[str, Any]:
         return await asyncio.to_thread(serve_status)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+import hermes_adapter as _sdk
+
+dashboard_backend = _sdk.dashboard_backend(router)
+del router

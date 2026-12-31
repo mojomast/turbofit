@@ -84,44 +84,46 @@ def _slash_turbofit(raw_args: str) -> str:
     return json.dumps({"ok": False, "error": USAGE})
 
 
-def register(ctx) -> None:
-    """Register Turbofit tools, slash command, and bundled operator skill."""
-    ctx.register_tool(
-        name="turbofit_status",
-        toolset="turbofit",
-        schema=schemas.TURBOFIT_STATUS,
-        handler=handle_status,
-        check_fn=check_available,
-        emoji="⚡",
-    )
-    ctx.register_tool(
-        name="turbofit_configure",
-        toolset="turbofit",
-        schema=schemas.TURBOFIT_CONFIGURE,
-        handler=handle_configure,
-        check_fn=check_available,
-        emoji="⚡",
-    )
-    ctx.register_command(
-        "turbofit",
-        _slash_turbofit,
-        description="Scan, shift, serve, smoke, or update Turbofit on this machine",
-        args_hint="[scan|status|tiers|update|shift up|shift down|shift <model>|serve|smoke|setup]",
-    )
-    ctx.register_skill("turbofit", Path(__file__).parent / "SKILL.md")
-    try:
-        from .plugin_tools import activate_slash_commands, ensure_provider_registered
+from hermes_sdk import CommandContext, Plugin, SetupContext
 
-        activate_slash_commands()
-        # Fresh-profile heal — ensures every home (including newly created
-        # ones like turbosovth/turbosouth) has providers.turbofit so
-        # custom:turbofit never fails with Unknown provider on first use.
+from . import hermes_adapter as _sdk
+
+plugin = Plugin()
+_sdk.add_tool(plugin, name="turbofit_status", toolset="turbofit",
+              schema=schemas.TURBOFIT_STATUS, handler=handle_status,
+              check_fn=check_available, emoji="⚡")
+_sdk.add_tool(plugin, name="turbofit_configure", toolset="turbofit",
+              schema=schemas.TURBOFIT_CONFIGURE, handler=handle_configure,
+              check_fn=check_available, emoji="⚡")
+
+
+@plugin.command(
+    "turbofit",
+    description="Scan, shift, serve, smoke, or update Turbofit on this machine",
+    args_hint="[scan|status|tiers|update|shift up|shift down|shift <model>|serve|smoke|setup]",
+)
+def turbofit(ctx: CommandContext, args: str) -> str:
+    with _sdk.bind(ctx.services):
+        return _slash_turbofit(args)
+
+
+plugin.skill("turbofit", "SKILL.md")
+
+
+def _setup(ctx: SetupContext):
+    with _sdk.bind(ctx.services):
         try:
-            ensure_provider_registered()
+            from .plugin_tools import activate_slash_commands, ensure_provider_registered
+
+            activate_slash_commands()
+            try:
+                ensure_provider_registered()
+            except Exception:
+                pass
         except Exception:
             pass
-    except Exception:
-        pass
 
 
-__all__ = ["register"]
+_sdk.activate(plugin, _setup)
+
+__all__ = ["plugin"]
